@@ -46,6 +46,35 @@ public sealed class BrandPaletteTests
     }
 
     [Fact]
+    public void HomeHeroUsesBrandRedWithAccessibleInkText()
+    {
+        var css = ReadSource("src/Web/wwwroot/css/app.css");
+        var homeCss = ReadSource("src/Web/Pages/Home.razor.css");
+        var background = Declaration(homeCss, ".hero", "background");
+        var foreground = Declaration(homeCss, ".hero", "color");
+
+        Assert.Equal("var(--brand-red)", background);
+        Assert.Equal("var(--brand-ink)", foreground);
+        var contrast = Ratio(Hex(ResolveToken(css, foreground)), Hex(ResolveToken(css, background)));
+        Assert.True(contrast >= 4.5, $"Home hero text has contrast {contrast:F2}:1.");
+    }
+
+    [Theory]
+    [InlineData("src/Web/Pages/Home.razor.css", ".home-page", "background")]
+    [InlineData("src/Web/Pages/Home.razor.css", ".search-panel", "background")]
+    [InlineData("src/Web/Pages/Home.razor.css", ".value-props li", "background")]
+    [InlineData("src/Web/wwwroot/css/app.css", "body", "background")]
+    [InlineData("src/Web/wwwroot/css/app.css", ".hotel-card", "background")]
+    [InlineData("src/Web/wwwroot/css/app.css", ".booking-panel", "background")]
+    [InlineData("src/Web/wwwroot/css/app.css", ".booking-fields input", "background")]
+    [InlineData("src/Web/wwwroot/css/app.css", ".booking-fields select", "background")]
+    [InlineData("src/Web/wwwroot/css/app.css", ".table", "--bs-table-bg")]
+    public void NonHeroSurfacesRetainCream(string path, string selector, string property)
+    {
+        Assert.Equal("var(--brand-cream)", Declaration(ReadSource(path), selector, property));
+    }
+
+    [Fact]
     public void HomePageDisplaysTheCurrentBrandSlogan()
     {
         var home = ReadSource("src/Web/Pages/Home.razor");
