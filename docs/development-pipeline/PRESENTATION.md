@@ -13,7 +13,7 @@ theme: default
 **Audience:** architects, developers, product owners, and DevOps engineers  
 **Format:** optional 35-45 minute technical deep dive
 
-**For the live demo:** use the [5-10 minute team guide](../../demo/TEAM-DEMO-GUIDE.md) and its six-slide deck instead.
+**For the live demo:** use the [hosted showcase](SHOWCASE.md).
 
 **Knowledge revision:** `42b577e40e705755723b35570c24b4bb466c2a40` is the source baseline for this update.
 

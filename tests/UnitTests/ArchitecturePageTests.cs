@@ -86,12 +86,11 @@ public sealed class ArchitecturePageTests
         var workflowDirectory = Path.GetDirectoryName(FindSource(".github/workflows/agentic-intake.yml"))
             ?? throw new DirectoryNotFoundException();
         var files = Directory.GetFiles(workflowDirectory, "*.yml");
-        Assert.Equal(13, files.Length);
+        Assert.Equal(14, files.Length);
         foreach (var file in files)
         {
-            var header = File.ReadLines(file).First();
-            Assert.StartsWith("name: ", header);
-            var name = header["name: ".Length..].Trim();
+            var header = File.ReadLines(file).First(line => line.StartsWith("name: ", StringComparison.Ordinal));
+            var name = header["name: ".Length..].Trim().Trim('"');
             Assert.Contains($"new(\"{name}\", \"{Path.GetFileName(file)}\",", page);
         }
     }

@@ -14,7 +14,7 @@ Apply this default without requiring the user to repeat it:
 
 - Use organization `https://dev.azure.com/ai-enabled-ado-org` and project `sample-project`.
 - At requirement capture, create the story only. Do not start coding, assign a development agent, create a GitHub implementation issue, manually dispatch intake, or mark the story `Active`.
-- The existing scheduled intake owns subsequent synchronization, agent assignment, and state changes. Do not disable it or promise that the story will remain `New` indefinitely.
+- Scheduled intake creates and links the GitHub issue without assigning Copilot. A maintainer manually adds `copilot-ready` to the linked GitHub issue after reviewing it. Only verified assignment triggers the move to `Active`.
 - Return the created story's link and a short, plain-language summary. If creation fails, explain the blocker instead of claiming success.
 - Follow an explicit user override. Do not reset existing active work. This default applies to new Hotel product requirements, not questions or repository instruction maintenance.
 

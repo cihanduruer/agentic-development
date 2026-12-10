@@ -2,7 +2,7 @@
 
 Use this guide to run the demonstration, not just explain the architecture. Each step says **what to open, what to do, what to say, what to expect, and when to stop**.
 
-The [short team guide](../../demo/TEAM-DEMO-GUIDE.md) and [six-slide deck](../../demo/Agentic-Development-Team-Demo.pptx) are presentation aids. The [Azure responsibility map and diagrams](AZURE-SERVICES-AND-HARNESS.md) explain the engineering behind this walkthrough.
+The [Azure responsibility map and diagrams](AZURE-SERVICES-AND-HARNESS.md) explain the engineering behind this hosted walkthrough. The [timing baseline](DEMO-FAST-PATH.md) identifies which hosted stages to pre-stage for a ten-minute meeting.
 
 ## Choose the demonstration mode
 
@@ -110,22 +110,24 @@ If a fresh client has not picked up the repository/default instructions, use the
 
 The organization is `https://dev.azure.com/ai-enabled-ado-org`. Explicit user overrides are allowed; do not silently substitute another project or reset an existing Active story.
 
-**Expected:** one story and its link. If the scheduler has already picked it up before you open it, `Active` can be correct; show its history and linked issue rather than changing it back.
+**Expected:** one story and its link. Sync alone leaves the story `New`. Triage can move it to `Active`; do not reset it.
 
 **If capture fails:** show the actual access/error message. A drafted description in chat is not a successfully created work item.
 
-## 5. Watch scheduled intake, without starting duplicates
+## 5. Sync and manually triage the issue
 
 **Open:** [Actions -> Agentic intake](https://github.com/cihanduruer/agentic-development/actions/workflows/agentic-intake.yml).
 
 1. Wait for a scheduled run after the story was created. The five-minute cron is not a guaranteed start time.
-2. Open that run and expand **Start Copilot work for eligible hotel items**.
+2. Open that run and expand **Sync Boards or start Copilot after triage**.
 3. Look for the selected work-item ID and the linked GitHub issue.
 4. Return to the story and refresh it.
 5. Open the GitHub issue from its link and confirm the acceptance criteria and `AB#<id>` reference.
-6. Show the assigned Copilot identity and the story's transition to `Active` with `github-synced`.
+6. Verify that the story still says `New`, has `github-synced`, and links to the unassigned issue.
+7. Apply the `copilot-ready` label to that GitHub issue after triage. If the label is not available, a maintainer creates it once in **Issues > Labels**.
+8. Open the new label-triggered intake run. Verify the Copilot assignment and the story's transition to `Active`.
 
-**Say:** "The scheduler picks up agreed work. It links the requirement to GitHub and verifies agent assignment before marking the story Active."
+**Say:** "The scheduler links the requirement to GitHub. A maintainer triages it, then Copilot starts and the story moves to Active."
 
 **Expected:** one story linked to one implementation issue. Retrying intake should reuse the existing issue, not create another.
 
