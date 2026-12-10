@@ -624,6 +624,17 @@ jobs:
           ./scripts/Enable-KnowledgeAccess.ps1 `
             -ResourceGroup agentic-hotelbookingdev `
             -AppName '${{ steps.infrastructure.outputs.apiAppName }}'
+      - name: Enable Azure Boards story creation in development
+        shell: pwsh
+        env:
+          API_APP_NAME: ${{ steps.infrastructure.outputs.apiAppName }}
+        run: |
+          az webapp config appsettings set `
+            --resource-group agentic-hotelbookingdev `
+            --name $env:API_APP_NAME `
+            --settings WorkItemChat__CreateEnabled=true `
+            --output none
+          if ($LASTEXITCODE -ne 0) { throw 'Could not enable Azure Boards story creation.' }
       - name: Publish web
         run: dotnet publish src/Web/AgenticHotelBooking.Web.csproj -c Release -o artifacts/web
       - name: Configure web API endpoint
