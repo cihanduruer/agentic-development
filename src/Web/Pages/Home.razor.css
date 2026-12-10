@@ -33,7 +33,7 @@
 }
 
 .hero {
-    background: var(--brand-blush);
+    background: var(--brand-red);
     color: var(--brand-ink);
     margin-bottom: 0;
     padding: 2.25rem 2rem 4.5rem;

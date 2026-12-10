@@ -1,4 +1,4 @@
-"""AB#960, AB#961, and AB#966 browser evidence. Build the solution and start only the Web dev server first.
+"""AB#960, AB#961, AB#966, and AB#978 browser evidence. Build the solution and start only the Web dev server first.
 
 python -m pip install -r tests/Browser/requirements.txt
 python tests/Browser/brand_palette.py --web-url http://127.0.0.1:5167 --output <artifact-directory>
@@ -32,6 +32,7 @@ COLORS = {
     "blush": "rgb(255, 214, 217)",
     "cream": "rgb(249, 246, 239)",
     "taupe": "rgb(212, 205, 191)",
+    "red": "rgb(255, 0, 15)",
 }
 
 
@@ -171,7 +172,7 @@ def audit_text(page, strict_palette=True):
 
 
 def run(args, api, output):
-    evidence = {"schemaVersion": 1, "workItem": "AB#960,AB#961,AB#966,AB#967",
+    evidence = {"schemaVersion": 1, "workItem": "AB#960,AB#961,AB#966,AB#967,AB#978",
                 "sourceSha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                 "workingTreeDiff": subprocess.check_output(["git", "-c", "core.safecrlf=false", "diff", "--stat"], cwd=ROOT, text=True),
                 "web": args.web_url, "api": api, "isolation": "Owned process; EF InMemory; SQL connection empty",
@@ -228,6 +229,22 @@ def run(args, api, output):
                     for name in ["Hotel or destination", "Check-in", "Check-out", "Guests"])
                 assert page.get_by_role("button", name="Check availability").evaluate(
                     "e => e.getBoundingClientRect().bottom <= innerHeight")
+                hero = page.locator(".hero")
+                hero_pair = check_pair(hero, "color", "backgroundColor")
+                assert hero_pair["styles"]["backgroundColor"] == COLORS["red"], hero_pair
+                assert hero_pair["styles"]["color"] == COLORS["ink"], hero_pair
+                for selector in [".hero h1", ".hero p"]:
+                    for text in page.locator(selector).all():
+                        assert styles(text)["color"] == COLORS["ink"]
+                surfaces = {}
+                for selector in ["body", ".home-page", ".search-panel", ".value-props li",
+                                 ".hotel-card", ".search-fields input", ".search-fields select"]:
+                    surfaces[selector] = [styles(element)["backgroundColor"]
+                                          for element in page.locator(selector).all()]
+                    assert surfaces[selector] and all(
+                        color == COLORS["cream"] for color in surfaces[selector]), surfaces
+                evidence["checks"].append({
+                    "viewport": size, "homeHero": hero_pair, "unchangedCreamSurfaces": surfaces})
                 capture(page, size + "-catalog")
                 card_context = context(width, height)
                 card_page = card_context.new_page()
@@ -265,6 +282,9 @@ def run(args, api, output):
                 expect(card_page.locator(".search-summary")).to_contain_text("3")
                 expect(card_page.locator(".booking-panel h2")).to_have_text("Available rooms at Harbor Light")
                 expect(card_page.locator(".room-option")).to_have_count(1)
+                assert styles(card_page.locator(".booking-panel"))["backgroundColor"] == COLORS["cream"]
+                evidence["checks"].append({
+                    "viewport": size, "bookingPanelBackground": COLORS["cream"]})
                 evidence["checks"].append({
                     "hotelCardAvailability": {
                         "hotel": "Harbor Light",
