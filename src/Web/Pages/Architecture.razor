@@ -217,10 +217,10 @@
             "Explain the change in everyday language. The assistant helps turn it into a clear request and a list of things that must work. Nothing is created until you confirm.",
             "An agreed request in Azure Boards, with clear acceptance criteria.",
             "Describe the outcome and confirm what success looks like.", "red", []),
-        new("02", "GitHub workflow", "Scheduled intake", "Your request is picked up",
-            "Automation finds the new request, creates its linked work record in GitHub, and assigns the AI developer. It is scheduled to check every five minutes, but pickup can take longer.",
-            "One linked request, with an AI developer assigned.",
-            "No action needed. Follow progress in Agent Operations.", "gold", ["agentic-intake.yml"]),
+        new("02", "GitHub workflow + human triage", "Intake and triage", "Your request is picked up",
+            "Automation links the request to a GitHub issue. A maintainer reviews the issue and applies the copilot-ready label to start the AI developer. Intake checks every five minutes, but pickup can take longer.",
+            "One linked request, assigned only after triage.",
+            "Follow progress in Agent Operations. Maintainers triage in GitHub.", "gold", ["agentic-intake.yml"]),
         new("03", "AI coding agent", "GitHub Copilot / hotel-developer", "The AI builds your change",
             "The AI developer reads the approved knowledge, changes the application, and adds tests. It opens a proposed code change, called a pull request. The change is not live yet.",
             "A proposed change ready to be checked.",
@@ -252,7 +252,7 @@
     ];
     private static readonly Workflow[] Workflows =
     [
-        new("Agentic intake", "agentic-intake.yml", "Intake", "5-minute schedule / manual", "Links the request to GitHub and assigns the AI developer.", "red"),
+        new("Agentic intake", "agentic-intake.yml", "Intake", "5-minute schedule / manual sync / GitHub label", "Links the request to GitHub, then assigns the AI developer after manual triage.", "red"),
         new("Copilot setup steps", "copilot-setup-steps.yml", "Agent environment", "Agent setup / manual", "Prepares the coding environment; setup success does not mean the change is finished.", "gold"),
         new("PR validation", "pr-validation.yml", "Verification", "PR / main push / manual", "Builds and tests the change; trusted validation proves which version was checked.", "blue"),
         new("Hotel browser evidence", "hotel-browser-evidence.yml", "Browser QA", "Pull request", "Checks desktop and mobile screens in an isolated browser without live bookings.", "teal"),
@@ -264,7 +264,8 @@
         new("Deploy production", "deploy-production.yml", "Human approval", "Manual only", "Promotes the verified release package to production only with human approval.", "navy"),
         new("Microsoft grounded evaluation", "grounded-evaluation.yml", "Optional evaluation", "Manual only", "Measures answer grounding; it cannot approve delivery or replace required checks.", "gold"),
         new("Diagnose development SQL permissions", "diagnose-development-sql.yml", "Operations tool", "Manual only", "Helps investigate demo database permissions; it is not a normal delivery step.", "blue"),
-        new("Deploy Knowledge MCP POC", "deploy-knowledge-mcp.yml", "Legacy / separate POC", "Manual only", "Deploys the standalone repository-index MCP proof of concept. It is not the authoritative Hotel /mcp endpoint and is not part of normal delivery.", "teal")
+        new("Deploy Knowledge MCP POC", "deploy-knowledge-mcp.yml", "Legacy / separate POC", "Manual only", "Deploys the standalone repository-index MCP proof of concept. It is not the authoritative Hotel /mcp endpoint and is not part of normal delivery.", "teal"),
+        new("Hotel demo timing", "hotel-demo-timing.lock.yml", "Advisory report", "Manual only", "Summarizes recorded workflow timings without approving or deploying a change.", "gold")
     ];
     private static readonly AzureService[] Services =
     [

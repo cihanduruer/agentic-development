@@ -2,7 +2,7 @@
 
 This folder documents how the Hotel Booking system is developed, validated, observed, and deployed. Azure Boards provides product-work visibility, GitHub is the code and delivery system, GitHub Copilot agents perform bounded software work, and Azure hosts the development environment and Microsoft-native AI services.
 
-For a nontechnical 5-10 minute overview, use the [team demo guide](../../demo/TEAM-DEMO-GUIDE.md). For exact actions, copy-paste prompts, expected results, and recovery guidance, use the [step-by-step showcase](SHOWCASE.md).
+For the hosted walkthrough, including expected results and recovery guidance, use the [step-by-step showcase](SHOWCASE.md).
 
 For developers and architects, start with the [Azure service responsibilities and harness diagrams](AZURE-SERVICES-AND-HARNESS.md). The [technical presentation](PRESENTATION.md) is an optional deeper explanation.
 
@@ -79,10 +79,10 @@ The `.github/workflows/agentic-intake.yml` workflow runs every five minutes and 
 2. `scripts/Start-AgenticWork.ps1` obtains an Azure DevOps access token.
 3. It queries `sample-project` for New User Stories and Bugs without the `github-synced` tag.
 4. It searches issues from repository owners, members, or collaborators for the unique `AB#<id>` title or exact canonical Azure Boards organization/project/item link and reuses that issue; multiple matches fail closed.
-5. If no issue exists, it creates one containing the requirement and agent operating contract.
-6. It assigns `copilot-swe-agent` with the `hotel-developer` custom-agent profile through GitHub's public-preview issues REST API. `COPILOT_AGENT_TOKEN` is a GitHub user token, not the workflow `GITHUB_TOKEN`.
-7. It validates the stable Copilot bot identity or a documented Copilot login projection.
-8. Only after assignment succeeds, it moves a New Azure Boards item to Active, adds `github-synced`, and records the GitHub link.
+5. Intake creates the issue without an assignee, then records the link and `github-synced` on the item without changing its state.
+6. A maintainer verifies the issue and the backlink in Boards, then applies the `copilot-ready` GitHub label. Create the label once in GitHub **Issues > Labels** if it is missing. Do not put this label in Azure Boards.
+7. The label event verifies the open issue and exact Boards backlink. It assigns `copilot-swe-agent` with the `hotel-developer` custom-agent profile through GitHub's issues REST API. `COPILOT_AGENT_TOKEN` is a GitHub user token, not the workflow `GITHUB_TOKEN`.
+8. Only after the API verifies the Copilot assignee does the workflow move a New item to Active. If the run failed, diagnose it and rerun that label-triggered run after correcting the cause; an already-assigned copilot is not assigned again.
 
 The AB reference, tag, existing-link check, and work-item revision test make retries idempotent and protect against duplicates and concurrent updates. Targeted recovery accepts only New or Active items and refuses to restart terminal work.
 

@@ -4,6 +4,7 @@ param(
     [string]$Repository = "cihanduruer/agentic-development",
     [string]$BaseBranch = "main",
     [int[]]$WorkItemId,
+    [int]$TriageIssueNumber,
     [switch]$DryRun
 )
 
@@ -61,6 +62,7 @@ function Test-WorkItemIssue {
 function Select-WorkItemIssue {
     param(
         [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
         [object[]]$Issues,
 
         [Parameter(Mandatory)]
@@ -293,6 +295,7 @@ function Invoke-AgenticIntake {
         [string]$Repository,
         [string]$BaseBranch,
         [int[]]$WorkItemId,
+        [int]$TriageIssueNumber,
         [switch]$DryRun
     )
 
@@ -305,6 +308,20 @@ function Invoke-AgenticIntake {
         if ($tokenIdentity.type -ne "User") {
             throw "COPILOT_AGENT_TOKEN must authenticate a GitHub user; token identity type was '$($tokenIdentity.type)'."
         }
+    }
+
+    if ($TriageIssueNumber) {
+        if ($WorkItemId.Count -gt 0 -or $DryRun) { throw 'Triage requires only a GitHub issue number.' }
+        $triageIssue = Invoke-GitHubRest -Method Get -Uri "https://api.github.com/repos/$Repository/issues/$TriageIssueNumber"
+        $prefix = [regex]::Match([string]$triageIssue.title, '^\[AB#([1-9][0-9]*)\](?:\s|$)')
+        $triageWorkItemId = 0
+        if ($triageIssue.number -ne $TriageIssueNumber -or $triageIssue.state -ne 'open' -or
+            $null -ne $triageIssue.pull_request -or $triageIssue.author_association -notin @('OWNER', 'MEMBER', 'COLLABORATOR') -or
+            'copilot-ready' -notin $triageIssue.labels.name -or 'azure-boards' -notin $triageIssue.labels.name -or
+            -not $prefix.Success -or -not [int]::TryParse($prefix.Groups[1].Value, [ref]$triageWorkItemId)) {
+            throw "GitHub issue #$TriageIssueNumber is not an open, trusted Azure Boards issue labeled copilot-ready."
+        }
+        $WorkItemId = @($triageWorkItemId)
     }
 
     $adoToken = az account get-access-token `
@@ -327,7 +344,10 @@ function Invoke-AgenticIntake {
         return
     }
 
-    $repositoryIssues = if ($DryRun) { @() } else { @(Get-RepositoryIssues -Repository $Repository) }
+    $repositoryIssues = @()
+    if (-not $DryRun -and -not $TriageIssueNumber) {
+        $repositoryIssues = @(Get-RepositoryIssues -Repository $Repository)
+    }
 
     foreach ($id in $ids) {
         $itemUri = "https://dev.azure.com/$Organization/$Project/_apis/wit/workitems/${id}?`$expand=relations&api-version=7.1"
@@ -352,71 +372,65 @@ function Invoke-AgenticIntake {
             -AcceptanceCriteria $item.fields."Microsoft.VSTS.Common.AcceptanceCriteria"
 
         if ($DryRun) {
-            [PSCustomObject]@{ WorkItemId = $id; Title = $title; Action = "Would start Copilot" }
+            [PSCustomObject]@{ WorkItemId = $id; Title = $title; Action = "Would sync to GitHub without assigning Copilot" }
             continue
         }
 
-        $issue = Select-WorkItemIssue `
-            -Issues $repositoryIssues `
-            -Organization $Organization `
-            -Project $Project `
-            -Id $id
-        $assignment = @{
-            target_repo = $Repository
-            base_branch = $BaseBranch
-            custom_instructions = "Implement the linked Azure Boards hotel-booking requirement. Follow AGENTS.md, cite canonical knowledge, run tests, and create a draft pull request."
-            custom_agent = "hotel-developer"
-            model = "gpt-6.1-sol"
-        }
-
-        if ($null -eq $issue) {
-            $issue = Invoke-GitHubRest `
-                -Method Post `
-                -Uri "https://api.github.com/repos/$Repository/issues" `
-                -Body @{
-                    title = "[AB#$id] $title"
-                    body = $issueBody
-                    labels = @("azure-boards", "agentic-development")
-                    assignees = @("copilot-swe-agent[bot]")
-                    agent_assignment = $assignment
-                }
-            $repositoryIssues += $issue
-        }
-        else {
-            $issue = Sync-WorkItemIssueBody `
-                -Repository $Repository `
-                -Issue $issue `
-                -Body $issueBody
-
+        if ($TriageIssueNumber) {
+            $issue = $triageIssue
+            $issueUrl = "https://github.com/$Repository/issues/$TriageIssueNumber"
+            if ($issue.html_url -cne $issueUrl -or 'github-synced' -notin $tags -or
+                -not ($item.relations | Where-Object { $_.rel -eq 'Hyperlink' -and $_.url -ceq $issueUrl })) {
+                throw "AB#$id does not link to GitHub issue #$TriageIssueNumber. Complete intake before retrying triage."
+            }
             if (-not (Test-CopilotAssignee -Assignees $issue.assignees)) {
                 $issue = Invoke-GitHubRest `
                     -Method Post `
-                    -Uri "https://api.github.com/repos/$Repository/issues/$($issue.number)/assignees" `
+                    -Uri "https://api.github.com/repos/$Repository/issues/$TriageIssueNumber/assignees" `
                     -Body @{
                         assignees = @("copilot-swe-agent[bot]")
-                        agent_assignment = $assignment
+                        agent_assignment = @{
+                            target_repo = $Repository
+                            base_branch = $BaseBranch
+                            custom_instructions = "Implement the linked Azure Boards hotel-booking requirement. Follow AGENTS.md, cite canonical knowledge, run tests, and create a draft pull request."
+                            custom_agent = "hotel-developer"
+                            model = "gpt-6.1-sol"
+                        }
                     }
             }
-        }
-
-        if (-not (Test-CopilotAssignee -Assignees $issue.assignees)) {
-            $verifiedIssue = Invoke-GitHubRest `
-                -Method Get `
-                -Uri "https://api.github.com/repos/$Repository/issues/$($issue.number)"
-            if (-not (Test-CopilotAssignee -Assignees $verifiedIssue.assignees)) {
-                throw "GitHub issue $($issue.number) exists, but the API response does not identify a supported Copilot assignee."
+            if (-not (Test-CopilotAssignee -Assignees $issue.assignees)) {
+                $issue = Invoke-GitHubRest -Method Get -Uri "https://api.github.com/repos/$Repository/issues/$TriageIssueNumber"
+                if (-not (Test-CopilotAssignee -Assignees $issue.assignees)) {
+                    throw "GitHub issue $TriageIssueNumber exists, but the API response does not identify a supported Copilot assignee."
+                }
             }
-            $issue = $verifiedIssue
+        }
+        else {
+            $issue = Select-WorkItemIssue -Issues $repositoryIssues -Organization $Organization -Project $Project -Id $id
+            if ($null -eq $issue) {
+                $issue = Invoke-GitHubRest `
+                    -Method Post `
+                    -Uri "https://api.github.com/repos/$Repository/issues" `
+                    -Body @{
+                        title = "[AB#$id] $title"
+                        body = $issueBody
+                        labels = @("azure-boards", "agentic-development")
+                    }
+                $repositoryIssues = @($repositoryIssues) + $issue
+            }
+            else {
+                $issue = Sync-WorkItemIssueBody -Repository $Repository -Issue $issue -Body $issueBody
+            }
+            $issueUrl = [string]$issue.html_url
         }
 
-        $issueUrl = [string]$issue.html_url
         $hasLink = @($item.relations | Where-Object {
             $_.rel -eq "Hyperlink" -and $_.url -eq $issueUrl
         }).Count -gt 0
         $patch = [System.Collections.Generic.List[object]]::new()
         $patch.Add(@{ op = "test"; path = "/rev"; value = $item.rev })
 
-        if ($state -eq "New") {
+        if ($TriageIssueNumber -and $state -eq "New") {
             $patch.Add(@{ op = "add"; path = "/fields/System.State"; value = "Active" })
         }
 
@@ -432,7 +446,7 @@ function Invoke-AgenticIntake {
                 value = @{
                     rel = "Hyperlink"
                     url = $issueUrl
-                    attributes = @{ comment = "GitHub Copilot development task" }
+                    attributes = @{ comment = "GitHub issue awaiting manual triage" }
                 }
             })
         }
@@ -441,7 +455,7 @@ function Invoke-AgenticIntake {
             $patch.Add(@{
                 op = "add"
                 path = "/fields/System.History"
-                value = "Copilot coding agent started in GitHub issue #$($issue.number): $issueUrl"
+                value = if ($TriageIssueNumber) { "Copilot coding agent assigned in GitHub issue #$TriageIssueNumber`: $issueUrl" } else { "Synced to GitHub for manual triage: $issueUrl" }
             })
             Invoke-RestMethod `
                 -Method Patch `
@@ -454,7 +468,7 @@ function Invoke-AgenticIntake {
         [PSCustomObject]@{
             WorkItemId = $id
             GitHubIssue = $issue.number
-            CopilotAssigned = $true
+            CopilotAssigned = [bool]$TriageIssueNumber
             BoardUpdated = $patch.Count -gt 1
             Url = $issueUrl
         }
@@ -468,5 +482,6 @@ if ($MyInvocation.InvocationName -ne ".") {
         -Repository $Repository `
         -BaseBranch $BaseBranch `
         -WorkItemId $WorkItemId `
+        -TriageIssueNumber $TriageIssueNumber `
         -DryRun:$DryRun
 }

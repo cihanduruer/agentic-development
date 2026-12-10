@@ -171,4 +171,4 @@ No service can by itself eliminate hallucinations. Revisioned retrieval, citatio
 | Knowledge source and projection | [knowledge center](../knowledge/README.md), [KnowledgeIndexer](../../tools/KnowledgeIndexer/), [KnowledgeIndexing.cs](../../src/Infrastructure/KnowledgeIndexing.cs) |
 | Explicit groundedness evaluation | [grounded-evaluation.yml](../../.github/workflows/grounded-evaluation.yml) |
 
-For the product-owner story, use the [short demo](../../demo/TEAM-DEMO-GUIDE.md); for exact policy, use [delivery](../knowledge/agentic-delivery.md), [Knowledge Center access](../runbooks/knowledge-center-mcp.md), [ADR 0004](../adr/0004-unified-knowledge-center-and-mcp.md), and [security](../knowledge/security.md).
+For the product-owner story, use the [hosted showcase](SHOWCASE.md); for exact policy, use [delivery](../knowledge/agentic-delivery.md), [Knowledge Center access](../runbooks/knowledge-center-mcp.md), [ADR 0004](../adr/0004-unified-knowledge-center-and-mcp.md), and [security](../knowledge/security.md).

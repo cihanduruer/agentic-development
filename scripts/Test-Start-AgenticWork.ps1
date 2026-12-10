@@ -234,6 +234,10 @@ function Invoke-RestMethod {
         return $script:intakeIssues
     }
 
+    if ($Method -eq 'Get' -and $Uri -eq "$script:repoApi/issues/5") {
+        return $script:triageIssue
+    }
+
     if ($Uri -like "https://dev.azure.com/*") {
         if ($Method -eq "Patch") {
             $script:boardPatches.Add(($Body | ConvertFrom-Json))
@@ -252,18 +256,16 @@ function Invoke-RestMethod {
         "https://api.github.com/repos/cihanduruer/agentic-development/issues",
         "https://api.github.com/repos/cihanduruer/agentic-development/issues/5/assignees"
     )) {
-        $script:assignmentRequests.Add([PSCustomObject]@{
-            Uri = $Uri
-            Body = $Body | ConvertFrom-Json
-        })
-        if ($script:rejectModel) {
-            throw "422 Unprocessable Entity: model gpt-6.1-sol is unavailable"
+        $request = $Body | ConvertFrom-Json
+        if ($Uri -eq "$script:repoApi/issues") {
+            $script:creationRequests.Add($request)
         }
-        return [PSCustomObject]@{
-            number = 5
-            html_url = "https://github.com/cihanduruer/agentic-development/issues/5"
-            assignees = @([PSCustomObject]@{ login = "copilot-swe-agent[bot]" })
+        else {
+            $script:assignmentRequests.Add($request)
+            if ($script:rejectModel) { throw '422 Unprocessable Entity: model gpt-6.1-sol is unavailable' }
+            $script:triageIssue.assignees = @([PSCustomObject]@{ login = 'copilot-swe-agent[bot]' })
         }
+        return $script:triageIssue
     }
 
     throw "Unexpected REST request: $Method $Uri"
@@ -272,10 +274,18 @@ function Invoke-RestMethod {
 $originalAgentToken = $env:COPILOT_AGENT_TOKEN
 try {
     $env:COPILOT_AGENT_TOKEN = "mock-github-token"
+    $script:repoApi = 'https://api.github.com/repos/cihanduruer/agentic-development'
     foreach ($existingIssue in @($false, $true)) {
-        foreach ($rejectModel in @($false, $true)) {
-            $script:rejectModel = $rejectModel
             $script:intakeIssues = if ($existingIssue) { @($linkedIssue) } else { @($unrelatedIssue, $spoofedLink) }
+            $script:triageIssue = [PSCustomObject]@{
+                number = 5
+                title = '[AB#959] Show total stay price'
+                state = 'open'
+                author_association = 'OWNER'
+                html_url = 'https://github.com/cihanduruer/agentic-development/issues/5'
+                labels = @([PSCustomObject]@{ name = 'azure-boards' })
+                assignees = @()
+            }
             $script:intakeItem = [PSCustomObject]@{
                 rev = 1
                 fields = @{
@@ -289,46 +299,39 @@ try {
                 relations = @()
             }
             $script:assignmentRequests = [System.Collections.Generic.List[object]]::new()
+            $script:creationRequests = [System.Collections.Generic.List[object]]::new()
             $script:boardPatches = [System.Collections.Generic.List[object]]::new()
-            $results = [System.Collections.Generic.List[object]]::new()
-            $invokeIntake = {
-                Invoke-AgenticIntake `
-                    -Organization "ai-enabled-ado-org" `
-                    -Project "sample-project" `
-                    -Repository "cihanduruer/agentic-development" `
-                    -BaseBranch "main" `
-                    -WorkItemId @(959) | ForEach-Object { $results.Add($_) }
-            }
+            $parameters = @{ Organization = 'ai-enabled-ado-org'; Project = 'sample-project'; Repository = 'cihanduruer/agentic-development'; BaseBranch = 'main' }
+            $synced = Invoke-AgenticIntake @parameters -WorkItemId @(959)
+            Assert-True ($synced.BoardUpdated -and -not $synced.CopilotAssigned) 'Sync must link without assigning Copilot.'
+            Assert-True ($script:creationRequests.Count -eq [int](-not $existingIssue)) 'Sync must reuse the existing issue.'
+            Assert-True ($script:assignmentRequests.Count -eq 0 -and -not $script:creationRequests.agent_assignment -and -not $script:creationRequests.assignees) 'Sync must never send an assignment payload.'
+            Assert-True ($script:boardPatches.Count -eq 1 -and '/fields/System.State' -notin $script:boardPatches[0].path) 'Sync must leave New state unchanged.'
+            Assert-True ('/relations/-' -in $script:boardPatches[0].path -and '/fields/System.Tags' -in $script:boardPatches[0].path) 'Sync must record the GitHub link and tag.'
 
-            if ($rejectModel) {
-                Assert-Throws -Action $invokeIntake -ExpectedMessage "422 Unprocessable Entity: model gpt-6.1-sol is unavailable"
-                Assert-True -Condition ($results.Count -eq 0) -Message "Rejected assignment must not report success."
-                Assert-True -Condition ($script:boardPatches.Count -eq 0) -Message "Rejected assignment must not activate or tag the Board item."
-            }
-            else {
-                & $invokeIntake
-                Assert-True `
-                    -Condition ($results.Count -eq 1 -and $results[0].CopilotAssigned -and $results[0].BoardUpdated) `
-                    -Message "Accepted assignment should report verified assignment and Board update."
-                Assert-True -Condition ($script:boardPatches.Count -eq 1) -Message "Accepted assignment should update Boards once."
-                $statePatch = @($script:boardPatches[0] | Where-Object { $_.path -eq "/fields/System.State" })
-                Assert-True -Condition ($statePatch.Count -eq 1 -and $statePatch[0].value -eq "Active") -Message "Verified assignment should activate the New Board item."
-            }
+            $script:boardPatches.Clear()
+            $triage = { Invoke-AgenticIntake @parameters -TriageIssueNumber 5 }
+            Assert-Throws $triage 'not an open, trusted Azure Boards issue labeled copilot-ready'
+            $script:triageIssue.labels += [PSCustomObject]@{ name = 'copilot-ready' }
+            Assert-Throws $triage 'does not link to GitHub issue #5'
+            Assert-True ($script:assignmentRequests.Count -eq 0) 'Missing label or backlink must block assignment.'
 
-            Assert-True -Condition ($script:assignmentRequests.Count -eq 1) -Message "Each path must send exactly one assignment request without fallback retries."
-            $request = $script:assignmentRequests[0]
-            $expectedUri = if ($existingIssue) {
-                "https://api.github.com/repos/cihanduruer/agentic-development/issues/5/assignees"
-            }
-            else {
-                "https://api.github.com/repos/cihanduruer/agentic-development/issues"
-            }
-            Assert-True -Condition ($request.Uri -eq $expectedUri) -Message "Intake must use the expected new-issue or existing-issue assignment path."
-            Assert-True -Condition ($request.Body.agent_assignment.model -ceq "gpt-6.1-sol") -Message "Both assignment paths must send the explicit GPT 6.1 Sol model."
-            Assert-True `
-                -Condition ($request.Body.agent_assignment.custom_agent -eq "hotel-developer" -and $request.Body.agent_assignment.base_branch -eq "main" -and $request.Body.agent_assignment.target_repo -eq "cihanduruer/agentic-development") `
-                -Message "Explicit model selection must preserve the agent, base branch, and target repository."
-        }
+            $script:intakeItem.fields['System.Tags'] += '; github-synced'
+            $script:intakeItem.relations = @([PSCustomObject]@{ rel = 'Hyperlink'; url = $script:triageIssue.html_url })
+            $script:rejectModel = $true
+            Assert-Throws $triage '422 Unprocessable Entity: model gpt-6.1-sol is unavailable'
+            Assert-True ($script:assignmentRequests.Count -eq 1 -and $script:boardPatches.Count -eq 0) 'Model rejection must not retry or activate the item.'
+
+            $script:rejectModel = $false
+            $assigned = & $triage
+            $statePatch = @($script:boardPatches[0] | Where-Object { $_.path -eq '/fields/System.State' })
+            Assert-True ($assigned.CopilotAssigned -and $assigned.BoardUpdated -and $statePatch.Count -eq 1 -and $statePatch[0].value -eq 'Active') 'Verified assignment must activate the linked item.'
+            $assignment = $script:assignmentRequests[1].agent_assignment
+            Assert-True ($assignment.model -ceq 'gpt-6.1-sol' -and $assignment.custom_agent -eq 'hotel-developer' -and $assignment.base_branch -eq 'main' -and $assignment.target_repo -eq $parameters.Repository) 'Assignment must pin developer, model, base branch, and repository.'
+
+            $script:intakeItem.fields['System.State'] = 'Active'
+            $replayed = & $triage
+            Assert-True ($replayed.CopilotAssigned -and -not $replayed.BoardUpdated -and $script:assignmentRequests.Count -eq 2) 'Triage replay must not reassign the agent or patch the Board item.'
     }
 }
 finally {
